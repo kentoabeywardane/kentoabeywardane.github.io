@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShEPhERD-2: Interaction Profiles as a Universal Language for Generative Molecular Design</title>
+  <meta name="description" content="ShEPhERD-2 generates 3D drug-like molecules conditioned on explicit interaction profiles (shape, electrostatics, and directional pharmacophores).">
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+
+  <!-- KaTeX for crisp inline and display mathematical notation -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+          onload="renderMathInElement(document.body, { delimiters: [{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError: false });"></script>
+
+  <link rel="stylesheet" href="assets/css/shepherd2.css">
+
+  <!-- Three.js importmap for the interactive 3D WebGL molecular viewers (minified build) -->
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+  } }
+  </script>
+  <!-- Only the hero's module graph is preloaded; below-fold viewers are imported on demand. -->
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js" crossorigin>
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/TrackballControls.js" crossorigin>
+  <link rel="modulepreload" href="assets/js/mol-core.js">
+  <link rel="modulepreload" href="assets/js/viewpoint.js">
+  <link rel="modulepreload" href="assets/js/hero-comp-svgs.js">
+  <link rel="modulepreload" href="assets/js/anim-hero.js">
+
+  <!-- Molecular payloads the hero needs at mount. `defer` keeps them off the critical
+       rendering path; they still execute (in order) before the module script below.
+       Other payloads (evo-base, evo-traj-*, cases-data) are loaded on demand. -->
+  <script defer src="assets/data/traj-profile-5sry.js"></script>
+  <script defer src="assets/data/ref-5sry.js"></script>
+  <script defer src="assets/data/comp-and-moses.js"></script>
+  <script defer src="assets/data/comp-not-moses.js"></script>
+  <script defer src="assets/data/ctrl-pharm-moses.js"></script>
+  <script defer src="assets/data/ctrl-scaffold-moses.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top"><span class="brand-mark"></span>ShEPhERD-2</a>
+    <nav class="topbar-links" aria-label="Primary sections">
+      <a class="nav-sec" href="#sec-representations">Interaction Profile</a>
+      <a class="nav-sec" href="#sec-diffusion">Generation</a>
+      <a class="nav-sec" href="#sec-control">Control</a>
+      <a class="nav-sec" href="#sec-molgenbench">Benchmarks</a>
+      <a class="nav-sec" href="#sec-cases">Case Studies</a>
+    </nav>
+    <div class="topbar-actions">
+      <select class="mobile-toc" id="mobile-toc-select" aria-label="Jump to section">
+        <option value="">Jump to…</option>
+        <option value="#sec-why">1. Introduction</option>
+        <option value="#sec-representations">2. The Interaction Profile</option>
+        <option value="#sec-diffusion">3. Generative Molecular Design</option>
+        <option value="#sec-control">4. Control &amp; Composition</option>
+        <option value="#sec-molgenbench">5. Hit-to-Lead Benchmarks</option>
+        <option value="#sec-cases">6. Drug Design Case Studies</option>
+        <option value="#sec-case-frag">&nbsp;&nbsp;6.1 Fragment Merging</option>
+        <option value="#sec-case-multitarget">&nbsp;&nbsp;6.2 Dual-Target &amp; Selectivity</option>
+        <option value="#sec-case-hopping">&nbsp;&nbsp;6.3 Modality Hopping</option>
+        <option value="#sec-discussion">7. Discussion &amp; Outlook</option>
+        <option value="#sec-fast-inference">8. Fast Inference</option>
+      </select>
+      <a class="nav-pill" href="index.html">Home</a>
+      <a class="nav-pill" href="https://doi.org/10.64898/2026.09.10.750648" target="_blank" rel="noopener">Paper</a>
+      <a class="nav-pill" href="https://github.com/coleygroup/shepherd2" target="_blank" rel="noopener">Code</a>
+      <a class="nav-pill primary" href="#sec-cite">Cite</a>
+    </div>
+  </div>
+</header>
+
+<main id="top" class="page-shell">
+
+  <!-- Desktop Left Rail Table of Contents -->
+  <aside class="toc-rail" aria-label="Table of contents">
+    <p class="toc-title">Contents</p>
+    <nav class="toc-nav">
+      <a href="#sec-why">1. Introduction</a>
+      <a href="#sec-representations">2. The Interaction Profile</a>
+      <a href="#sec-diffusion">3. Generative Molecular Design</a>
+      <a href="#sec-control">4. Control &amp; Composition</a>
+      <a href="#sec-molgenbench">5. Hit-to-Lead Benchmarks</a>
+      <a href="#sec-cases">6. Drug Design Case Studies</a>
+      <a class="toc-sub" href="#sec-case-frag">6.1 Fragment Merging</a>
+      <a class="toc-sub" href="#sec-case-multitarget">6.2 Dual-Target &amp; Selectivity</a>
+      <a class="toc-sub" href="#sec-case-hopping">6.3 Modality Hopping</a>
+      <a href="#sec-discussion">7. Discussion &amp; Outlook</a>
+      <a href="#sec-fast-inference">8. Fast Inference</a>
+    </nav>
+  </aside>
+
+  <!-- Masthead -->
+  <section class="masthead">
+    <span class="masthead-kicker">MIT Coley Research Group</span>
+    <h1>Interaction Profiles as a Universal Language for Generative Molecular Design</h1>
+    <p class="lead">
+      <strong>ShEPhERD-2</strong> generates 3D drug-like molecules conditioned on explicit interaction profiles comprising shape, electrostatics, and directional pharmacophores and supports hit expansion, pharmacophore prioritization, scaffold elaboration, and optimization, dual target design, selectivity engineering, and modality hopping without retraining.
+    </p>
+    <div class="meta-grid">
+      <div>
+        <p class="meta-lbl">Authors</p>
+        <div class="author-list">
+          <span>Kento A. Abeywardane<sup>*</sup></span>
+          <span>Kenji Walker<sup>*</sup></span>
+          <span>Connor W. Coley</span>
+        </div>
+        <p class="author-affil">MIT Chemical Engineering · Harvard-MIT HST · MIT EECS &nbsp;|&nbsp; <sup>*</sup>Equal contribution</p>
+      </div>
+      <div>
+        <p class="meta-lbl">Resources</p>
+        <div class="meta-links">
+          <a href="https://doi.org/10.64898/2026.09.10.750648" target="_blank" rel="noopener">bioRxiv Preprint</a>
+          <a href="https://github.com/coleygroup/shepherd2" target="_blank" rel="noopener">GitHub Code</a>
+          <a href="https://huggingface.co/kabeywar/shepherd2" target="_blank" rel="noopener">Model Weights</a>
+        </div>
+      </div>
+      <div>
+        <p class="meta-lbl">Release</p>
+        <p class="meta-val">September 2026</p>
+        <p class="meta-sub">ShEPhERD-2 (1.6M MOSES) &amp; ShEPhERD-2 Max (101.2M ZINC20)</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Animation 1: 5-Act Narrated Hero -->
+  <section class="wide-figure" aria-label="Narrated overview of ShEPhERD-2 generation">
+    <div class="hero-box" id="anim-hero">
+      <p class="tv-fallback">Initializing interactive overview…</p>
+    </div>
+    <p class="figure-caption">
+      <strong>Figure 1. Overview of ShEPhERD-2.</strong> Step 1 abstracts a reference ligand into an interaction profile, Step 2 noises the interaction profile to prepare for guidance during denoising, Step 3 generates a novel chemotype that recapitulates the reference profile, Step 4 highlights newly introduced fundamental model capabilities, and Step 5 highlights the applications demonstrated as case studies in the paper.
+    </p>
+  </section>
+
+  <article class="article-body">
+
+    <!-- Major Sections Table of Contents -->
+    <section class="col page-toc-sec" aria-label="Table of contents">
+      <p class="page-toc-title">Table of Contents</p>
+      <nav class="case-toc page-toc" aria-label="Major sections">
+        <a class="case-toc-item" href="#sec-why">
+          <span class="case-toc-num">1</span>
+          <span class="case-toc-title">Introduction</span>
+          <span class="case-toc-meta">Motivation</span>
+        </a>
+        <a class="case-toc-item" href="#sec-representations">
+          <span class="case-toc-num">2</span>
+          <span class="case-toc-title">The Interaction Profile</span>
+          <span class="case-toc-meta">Structure, shape, ESP &amp; pharmacophores</span>
+        </a>
+        <a class="case-toc-item" href="#sec-diffusion">
+          <span class="case-toc-num">3</span>
+          <span class="case-toc-title">Generative Molecular Design</span>
+          <span class="case-toc-meta">VE diffusion, inpainting &amp; scaling</span>
+        </a>
+        <a class="case-toc-item" href="#sec-control">
+          <span class="case-toc-num">4</span>
+          <span class="case-toc-title">Control &amp; Composition</span>
+          <span class="case-toc-meta">Prioritization, scaffolds &amp; AND/NOT composition</span>
+        </a>
+        <a class="case-toc-item" href="#sec-molgenbench">
+          <span class="case-toc-num">5</span>
+          <span class="case-toc-title">Hit-to-Lead Benchmarks</span>
+          <span class="case-toc-meta">MolGenBench ligand &amp; pocket evaluation suites</span>
+        </a>
+        <a class="case-toc-item" href="#sec-cases">
+          <span class="case-toc-num">6</span>
+          <span class="case-toc-title">Drug Design Case Studies</span>
+          <span class="case-toc-meta">Fragment merging, dual / selective &amp; modality hopping</span>
+        </a>
+        <a class="case-toc-item" href="#sec-discussion">
+          <span class="case-toc-num">7</span>
+          <span class="case-toc-title">Discussion &amp; Outlook</span>
+          <span class="case-toc-meta">Limitations &amp; future directions</span>
+        </a>
+        <a class="case-toc-item" href="#sec-fast-inference">
+          <span class="case-toc-num">8</span>
+          <span class="case-toc-title">Fast Inference</span>
+          <span class="case-toc-meta">Kernel engineering for additional 8–9× throughput</span>
+        </a>
+      </nav>
+    </section>
+
+    <!-- Section 1 -->
+    <section class="col" id="sec-why">
+      <h2 class="first-sec">1. Introduction</h2>
+      <p>
+        Three-dimensional intermolecular interactions (sterics, electrostatics, hydrogen bonds, and aromatic stacking) govern potency and selectivity. A core goal in medicinal chemistry is turning an interaction hypothesis into low-strain molecules that satisfy those contacts.
+      </p>
+      <aside class="sidenote">
+        <b>No protein complexes needed for training.</b> Interaction profiles are computed directly from 3D ligand conformers. ShEPhERD-2 trains on 1.6M relaxed MOSES molecules, and <b>ShEPhERD-2 Max</b> scales to 101.2M ZINC20 protomers at physiological pH.
+      </aside>
+      <p>
+        Most 3D generative models try to infer binding rules implicitly from limited protein–ligand crystal structures (for example, seeing an amide N–H and carbonyl O roughly 2.9 Å apart without generalizing to a hydrogen bond). That often produces strained conformations, an over-reliance on hydrophobic contacts, and no direct way for a chemist to specify which interactions matter.
+      </p>
+      <p>
+        <strong>ShEPhERD-2</strong> instead treats the <em>interaction profile</em> as an explicit design input. Because the same representation can be extracted from a known ligand, crystallographic fragments, or a bound macrocyclic peptide, one trained model spans hit expansion, scaffold elaboration, fragment merging, dual-target design, selectivity design, and modality hopping.
+      </p>
+    </section>
+
+    <!-- Section 2 -->
+    <section class="col" id="sec-representations">
+      <h2>2. The Interaction Profile</h2>
+      <p>
+        ShEPhERD-2 jointly models a 3D molecule together with three complementary views of how it interacts with a target.
+      </p>
+      <ul>
+        <li><strong>Molecular structure.</strong> 3D atomic coordinates (including explicit hydrogens), atom types, formal charges, and bond orders.</li>
+        <li><strong>Shape.</strong> Points sampled across the solvent-accessible surface.</li>
+        <li><strong>Electrostatic potential (ESP).</strong> The surface electrostatic field computed from partial charges in implicit aqueous solvent.</li>
+        <li><strong>Pharmacophores.</strong> Key noncovalent features, including directional interactions (hydrogen-bond donors and acceptors, aromatic rings, halogen bonds) and nondirectional features (hydrophobes, anions, cations, zinc binders).</li>
+      </ul>
+    </section>
+
+    <!-- Animation 2: 4-Layer Interaction Profile Anatomy -->
+    <section class="wide-figure" aria-label="Interactive 4-layer interaction profile explorer">
+      <div class="figure-card" id="anim-anatomy">
+        <p class="tv-fallback">Loading interaction profile explorer…</p>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 2. Components of an interaction profile.</strong> Drag to rotate.
+      </p>
+    </section>
+
+    <div class="col">
+      <details class="math-box">
+        <summary>
+          <span class="math-chev" aria-hidden="true"></span>
+          <span>Technical details: Representation &amp; 3D similarity</span>
+          <span class="math-tag">Methods</span>
+        </summary>
+        <div class="math-body">
+          <div class="math-inner">
+            <p>
+              ShEPhERD-2 operates on a joint representation $\boldsymbol{X} = (\boldsymbol{x}_1, \boldsymbol{x}_2, \boldsymbol{x}_3, \boldsymbol{x}_4)$ with continuous one-hot encodings for all categorical variables.
+            </p>
+            <ul>
+              <li><strong>Molecular structure</strong> $\boldsymbol{x}_1 = (\boldsymbol{a}, \boldsymbol{f}, \boldsymbol{C}, \boldsymbol{B})$
+                <ul>
+                  <li>$\boldsymbol{a} \in \mathbb{R}^{n_1 \times N_a}$, one-hot atom types</li>
+                  <li>$\boldsymbol{f} \in \mathbb{R}^{n_1 \times 5}$, one-hot formal charges ($-2$ to $+2$)</li>
+                  <li>$\boldsymbol{C} \in \mathbb{R}^{n_1 \times 3}$, 3D atomic coordinates</li>
+                  <li>$\boldsymbol{B} \in \mathbb{R}^{n_1 \times n_1 \times 5}$, one-hot bond orders</li>
+                </ul>
+              </li>
+              <li><strong>Shape</strong> $\boldsymbol{x}_2 = \boldsymbol{S}_2 \in \mathbb{R}^{n_2 \times 3}$, solvent-accessible surface points</li>
+              <li><strong>Electrostatic potential</strong> $\boldsymbol{x}_3 = (\boldsymbol{S}_2, \boldsymbol{v})$
+                <ul>
+                  <li>$\boldsymbol{S}_2 \in \mathbb{R}^{n_2 \times 3}$, surface points</li>
+                  <li>$\boldsymbol{v} \in \mathbb{R}^{n_2}$, GFN2-xTB Coulombic potentials</li>
+                </ul>
+              </li>
+              <li><strong>Pharmacophores</strong> $\boldsymbol{x}_4 = (\boldsymbol{p}, \boldsymbol{P}, \boldsymbol{V})$
+                <ul>
+                  <li>$\boldsymbol{p} \in \mathbb{R}^{n_4 \times N_p}$, one-hot pharmacophore types</li>
+                  <li>$\boldsymbol{P} \in \mathbb{R}^{n_4 \times 3}$, 3D feature coordinates</li>
+                  <li>$\boldsymbol{V} \in \{\mathbb{S}^2, \boldsymbol{0}\}^{n_4}$, unit or zero direction vectors (diffused in $\mathbb{R}^{n_4 \times 3}$)</li>
+                </ul>
+              </li>
+            </ul>
+            <p>
+              Here $n_1$ is the atom count including explicit hydrogens, $n_2$ is the surface point count ($75$ during training and inference, upsampled to $400$ for evaluation), $n_4$ is the number of pharmacophores, and $N_a$ and $N_p$ are the numbers of atom and pharmacophore classes.
+            </p>
+            <p>
+              To evaluate alignment to a reference profile, <code>shepherd-score</code> maximizes a Gaussian overlap Tanimoto similarity over rigid $\mathrm{SE}(3)$ transformations.
+            </p>
+            <div class="eq-scroll">
+              $$\mathrm{sim}^*(\boldsymbol{Q}_A, \boldsymbol{Q}_B) = \max_{\boldsymbol{R},\,\boldsymbol{t}} \frac{O_{AB}}{O_{AA} + O_{BB} - O_{AB}}$$
+            </div>
+            <p>
+              Here $O_{AB}$ sums weighted isotropic Gaussian overlaps between matched surface points, electrostatic potentials, or directional pharmacophore vectors.
+            </p>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Section 3 -->
+    <section class="col" id="sec-diffusion">
+      <h2>3. Generative Molecular Design</h2>
+      <p>
+        ShEPhERD-2 generates 3D structures by starting from random atomic positions and iteratively refining ("denoising") them to match a target interaction profile via a process called inpainting. Because the model only constrains the 3D interaction profile, it is free to invent new chemical scaffolds that fit the same binding pattern.
+      </p>
+
+      <div class="col">
+        <div class="kpi-strip">
+          <div class="kpi-card">
+            <div class="kpi-val">93.7%</div>
+            <div class="kpi-lbl">Chemical Validity</div>
+            <div class="kpi-sub">Up from 61.3% in ShEPhERD v1 (97%+ for Max)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val">85×</div>
+            <div class="kpi-lbl">Faster Sampling</div>
+            <div class="kpi-sub">New architecture, sampling schedule, and fast inference kernels</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val">&lt; 0.30</div>
+            <div class="kpi-lbl">Scaffold Similarity</div>
+            <div class="kpi-sub">Recovers 3D profiles with novel chemotypes</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-val">~9.5 <span style="font-size:0.9rem">kcal/mol</span></div>
+            <div class="kpi-lbl">Minimal Strain</div>
+            <div class="kpi-sub">Robust to atom count initializations (~3.7 for Max)</div>
+          </div>
+        </div>
+      </div>
+    
+      <ol>
+        <li><strong>Higher quality and faster generation.</strong> An updated 3D diffusion process and network architecture raise chemical validity on the MOSES scaffold-split test set from <strong>61.3% to 93.7%</strong> while speeding up sampling by up to <strong>85×</strong> (with fast inference enabled) and improving recovery of target shape, electrostatics, and pharmacophores (Mann–Whitney <em>p</em> &lt; 10<sup>−4</sup>).</li>
+        <li><strong>Flexible molecule size.</strong> Extra starting atoms can turn into <em>dummy atoms</em> and disappear during generation. Chemists do not need to guess the exact atom count in advance, and conformational strain stays low and nearly constant even with excess starting atoms.</li>
+        <li><strong>Scaling to charged drug-like space.</strong> Training on 101.2M ZINC20 protomers at physiological pH with net-charge conditioning yields <strong>ShEPhERD-2 Max</strong>, raising validity above 97% with even lower conformational strain.</li>
+      </ol>
+    </section>
+
+    <!-- Quantitative Results Figure 3: MOSES 3-way comparison -->
+    <section class="wide-figure" aria-label="Quantitative comparison on MOSES scaffold-split test set">
+      <div class="figure-card results-card">
+        <img
+          class="results-fig-img"
+          src="assets/img/shepherd2/figures/sec3-moses-comparison.webp"
+          alt="Quantitative comparison of ShEPhERD, ShEPhERD-2, and ShEPhERD-2 Max on the MOSES scaffold-split test set across fraction valid, graph similarity, 3D shape/ESP/pharmacophore similarity, and xTB strain energy."
+          width="2200" height="594"
+              loading="lazy" decoding="async"
+        >
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 3. Quantitative evaluation on the MOSES scaffold-split test set.</strong> Comparison of ShEPhERD, ShEPhERD-2, and ShEPhERD-2 Max across chemical validity, graph similarity to the reference molecule (dashed line at 0.3 cutoff), 3D shape, electrostatic potential (ESP), and pharmacophore similarity among graph-diverse samples (vs. random baseline), and GFN2-xTB conformational strain energy across increasing atom and pharmacophore initializations (MMFF94-relaxed training molecules shown for reference).
+      </p>
+    </section>
+
+    <div class="col">
+      <details class="math-box">
+        <summary>
+          <span class="math-chev" aria-hidden="true"></span>
+          <span>Technical details: Diffusion &amp; inpainting</span>
+          <span class="math-tag">Math</span>
+        </summary>
+        <div class="math-body">
+          <div class="math-inner">
+            <p>
+              ShEPhERD-2 models the joint distribution $p_0(\boldsymbol{X})$ using a variance-exploding (VE) diffusion process with EDM preconditioning. Forward corruption adds independent Gaussian noise $\boldsymbol{X}^{(\sigma)} = \boldsymbol{X}^{(0)} + \sigma\boldsymbol{\epsilon}$ with $\boldsymbol{\epsilon} \sim \mathcal{N}(\boldsymbol{0}, \boldsymbol{I})$, and an $\mathrm{SE}(3)$-equivariant EquiformerV3 denoiser $D_\theta(\boldsymbol{X}^{(\sigma)}; \sigma)$ is trained with EDM's weighted MSE loss to predict the clean joint representation $\hat{\boldsymbol{X}}^{(0)}$.
+            </p>
+            <p>
+              At inference, sampling traverses decreasing noise levels $\sigma_i$ ($N = 400$ EDM schedule, stopped at step 360) from $\boldsymbol{X}^{(\sigma_N)} \sim \mathcal{N}(\boldsymbol{0}, \sigma_{\max}^2\boldsymbol{I})$ using a non-Markovian predict-renoise update.
+            </p>
+            <div class="eq-scroll">
+              $$\boldsymbol{X}^{(\sigma_{i-1})} = D_\theta(\boldsymbol{X}^{(\sigma_i)}; \sigma_i) + \sigma_{i-1}\boldsymbol{\epsilon}, \qquad \boldsymbol{\epsilon} \sim \mathcal{N}(\boldsymbol{0}, \boldsymbol{I})$$
+            </div>
+            <p>
+              For conditional generation via inpainting (replacement guidance), the joint representation is partitioned into a known conditioning context $\boldsymbol{X}_K$ and the structure to be generated $\boldsymbol{X}_G$, such as $\boldsymbol{X}_K = (\boldsymbol{x}_2, \boldsymbol{x}_3, \boldsymbol{x}_4)$ and $\boldsymbol{X}_G = \boldsymbol{x}_1$ for interaction profiles. When any subset $\boldsymbol{X}_F \subseteq \boldsymbol{X}_K$ is held fixed without noise, the inpainted partition is $\boldsymbol{X}_I = \boldsymbol{X}_K \setminus \boldsymbol{X}_F$. Before reverse sampling begins, we simulate and store an independent forward noising trajectory $\{\bar{\boldsymbol{X}}_I^{(\sigma_i)}\}_{i=0}^{N}$ across all noise levels.
+            </p>
+            <div class="eq-scroll">
+              $$\bar{\boldsymbol{X}}_I^{(\sigma_i)} = \boldsymbol{X}_I^{(0)} + \sigma_i\boldsymbol{\epsilon}_I, \qquad \boldsymbol{\epsilon}_I \sim \mathcal{N}(\boldsymbol{0}, \boldsymbol{I}), \qquad i = 1, \dots, N$$
+            </div>
+            <p>
+              Sampling initializes $\boldsymbol{X}_G^{(\sigma_N)} \sim \mathcal{N}(\boldsymbol{0}, \sigma_{\max}^2\boldsymbol{I})$ paired with $\bar{\boldsymbol{X}}_I^{(\sigma_N)}$. At each step, the denoiser predicts $\hat{\boldsymbol{X}}^{(0)} = D_\theta(\boldsymbol{X}^{(\sigma_i)}; \sigma_i)$, applies the predict-renoise update to the generated partition $\boldsymbol{X}_G$, and discards the predicted inpainted partition by overwriting it with the stored noised state.
+            </p>
+            <div class="eq-scroll">
+              $$\boldsymbol{X}_G^{(\sigma_{i-1})} = \hat{\boldsymbol{X}}_G^{(0)} + \sigma_{i-1}\boldsymbol{\epsilon}_G, \qquad \boldsymbol{X}_I^{(\sigma_{i-1})} \leftarrow \bar{\boldsymbol{X}}_I^{(\sigma_{i-1})}, \qquad \boldsymbol{X}^{(\sigma_{i-1})} = \bigl(\boldsymbol{X}_G^{(\sigma_{i-1})},\, \boldsymbol{X}_I^{(\sigma_{i-1})}\bigr)$$
+            </div>
+            <p>
+              The same replacement step applies to substructure inpainting over known coordinates, atom types, and bonds, and augmenting training examples with up to 10 dummy atoms and 5 dummy pharmacophores allows superfluous nodes to be absorbed during denoising.
+            </p>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Section 4 -->
+    <section class="col" id="sec-control">
+      <h2>4. Control &amp; Composition</h2>
+      <p>
+        Not every contact in a binding pocket carries equal weight. ShEPhERD-2 lets chemists lock critical high-priority (HP) pharmacophores in place while allowing secondary low-priority (LP) features (e.g., solvent exposed) to adapt flexibly. On MOSES, prioritization increases median HP recovery from <strong>0.701 to 0.808</strong> (<em>p</em> &lt; 10<sup>−4</sup>) while preserving LP recovery at <strong>0.739</strong> (compared with 0.590 when LP features are omitted).
+      </p>
+      <p>
+        The same mechanism can hold a chosen substructure or core scaffold fixed while elaborating substituents around it. Fixing BRICS fragments or selected heteroatoms preserves <strong>96.0%</strong> and <strong>90.1%</strong> validity with low strain, avoiding distorted junctions caused by alternative methods (scaffold inpainting).
+      </p>
+    </section>
+
+    <!-- Quantitative Results Figure 4: Pharmacophore Prioritization & Scaffold Conditioning -->
+    <section class="wide-figure" aria-label="Quantitative evaluation of pharmacophore prioritization and scaffold conditioning">
+      <div class="figure-card results-card">
+        <div class="results-grid-2">
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">a</span>
+              <span class="results-subtitle">Pharmacophore Prioritization</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec4-pharm-prioritization.webp"
+              alt="Distributions of 3D pharmacophore similarity across standard, HP only, prioritization, and all fixed strategies for all, high-priority, and low-priority features."
+              width="1600" height="734"
+              loading="lazy" decoding="async"
+            >
+          </div>
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">b</span>
+              <span class="results-subtitle">Scaffold Conditioning</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec4-scaffold-conditioning.webp"
+              alt="Fraction valid and GFN2-xTB strain energy for baseline standard generation versus scaffold inpainting and scaffold conditioning on random heteroatoms and BRICS scaffolds."
+              width="1600" height="739"
+              loading="lazy" decoding="async"
+            >
+          </div>
+        </div>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 4. Controllable generation with pharmacophore prioritization and scaffold conditioning on MOSES.</strong> <strong>(a)</strong> Distributions of 3D pharmacophore similarity across four conditioning strategies: <em>standard</em> (inpainting all pharmacophores), <em>HP only</em> (fixing high-priority pharmacophores while leaving low-priority features unconstrained), <em>prioritization</em> (fixing HP and inpainting LP pharmacophores), and <em>all fixed</em> (fixing both HP and LP). <strong>(b)</strong> Chemical validity and conformational strain energy when fixing random heteroatoms or a BRICS scaffold via scaffold conditioning versus scaffold inpainting and standard interaction-conditioned generation.
+      </p>
+    </section>
+
+    <div class="col">
+      <p>
+        ShEPhERD-2 also combines multiple profiles at generation time without retraining. <strong>AND composition</strong> steers generation toward molecules that satisfy two profiles at once (for example, combining an amide hydrogen-bond donor and a furan ring into a pyrrole). <strong>NOT composition</strong> matches an on-target profile while steering away from an off-target profile.
+      </p>
+    </div>
+
+    <!-- Quantitative Results Figure 5: AND & NOT Profile Composition -->
+    <section class="wide-figure" aria-label="Quantitative evaluation of AND and NOT profile composition">
+      <div class="figure-card results-card">
+        <div class="results-grid-2">
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">a</span>
+              <span class="results-subtitle">AND Composition</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec4-and-composition.webp"
+              alt="3D shape, ESP, and pharmacophore similarity distributions to Profile A and Profile B under AND composition compared with single-profile inpainting and dataset samples."
+              width="1600" height="864"
+              loading="lazy" decoding="async"
+            >
+          </div>
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">b</span>
+              <span class="results-subtitle">NOT Composition</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec4-not-composition.webp"
+              alt="3D similarity to Profile A and change in Profile B similarity under NOT composition compared with Profile A only and dataset samples."
+              width="1600" height="879"
+              loading="lazy" decoding="async"
+            >
+          </div>
+        </div>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 5. Quantitative evaluation of AND and NOT profile composition across paired MOSES test profiles.</strong> <strong>(a)</strong> AND composition improves joint 3D shape, ESP, and pharmacophore similarity to both randomly paired reference profiles relative to random dataset samples and single-profile inpainting. <strong>(b)</strong> On pairs with &gt;0.3 baseline pharmacophore similarity, NOT composition reduces similarity to the negated profile (Profile B) relative to baseline while preserving similarity to the on-target profile (Profile A).
+      </p>
+    </section>
+
+    <!-- Animation 3: 4-Tab Control & Composition Lab -->
+    <section class="wide-figure" aria-label="Interactive controllable generation and composition lab">
+      <div class="figure-card" id="anim-control">
+        <p class="tv-fallback">Loading controllable generation lab…</p>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 6. Controllable generation and profile composition.</strong> Explore pharmacophore prioritization, scaffold conditioning (fixed core scaffold vs. inpainted scaffold, side-by-side), AND composition (matching two profiles), and NOT composition (matching one profile while avoiding another). Drag any panel to rotate.
+      </p>
+    </section>
+
+    <div class="col">
+      <details class="math-box">
+        <summary>
+          <span class="math-chev" aria-hidden="true"></span>
+          <span>Technical details: Fixed conditioning &amp; AND/NOT composition</span>
+          <span class="math-tag">Math</span>
+        </summary>
+        <div class="math-body">
+          <div class="math-inner">
+            <p>
+              For pharmacophore prioritization or scaffold conditioning, selected pharmacophores or atoms $\boldsymbol{X}_F$ remain unnoised and masked from the training loss, yielding the conditioned denoiser $D_\theta(\boldsymbol{X}^{(\sigma)}; \sigma, \boldsymbol{X}_F)$.
+            </p>
+            <p>
+              For multi-profile composition, let $\hat{\boldsymbol{X}} = D_\theta(\boldsymbol{X}_G^{(\sigma_i)}; \sigma_i)$ denote the unconditional prediction and $\hat{\boldsymbol{X}}(\boldsymbol{X}_K)$ the prediction conditioned on profile $\boldsymbol{X}_K$. At every step, AND and NOT composition linearly combine clean denoised predictions before adding fresh noise:
+            </p>
+            <div class="eq-scroll">
+              $$\text{AND:}\quad \boldsymbol{X}_G^{(\sigma_{i-1})} = \hat{\boldsymbol{X}} + \sum_{c=1}^n w_c\Bigl(\hat{\boldsymbol{X}}(\boldsymbol{X}_K^c) - \hat{\boldsymbol{X}}\Bigr) + \sigma_{i-1}\boldsymbol{\epsilon}$$
+            </div>
+            <div class="eq-scroll">
+              $$\text{NOT:}\quad \boldsymbol{X}_G^{(\sigma_{i-1})} = \hat{\boldsymbol{X}}(\boldsymbol{X}_{\mathrm{on}}) + \sum_{c=1}^n w_c\Bigl(\hat{\boldsymbol{X}}(\boldsymbol{X}_{\mathrm{on}}) - \hat{\boldsymbol{X}}(\boldsymbol{X}_{\mathrm{off}}^c)\Bigr) + \sigma_{i-1}\boldsymbol{\epsilon}.$$
+            </div>
+            <p>
+              Scalar weights $w_c$ tune the balance between profiles, steering sampling toward their shared overlap (AND) or away from off-target features (NOT). Full derivations appear in the paper.
+            </p>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- Section 5 -->
+    <section class="col" id="sec-molgenbench">
+      <h2>5. Hit-to-Lead Benchmarks</h2>
+      <p>
+        We benchmarked ShEPhERD-2 against six 3D generative models (<strong>FLOWR.ROOT</strong>, <strong>PhoreGen</strong>, <strong>OMTRA</strong>, <strong>CondSemla</strong>, <strong>DiffDec</strong>, and <strong>DiffSBDD</strong>) on the MolGenBench hit-to-lead suite (120 protein targets, 600 reference ligands, 200 samples per reference). Beyond validity and docking scores, we track <strong>Interaction Diversity</strong>, measuring how varied the chemical motifs mediating conserved protein contacts are across generated molecules.
+      </p>
+      <aside class="sidenote">
+        <b>No pocket geometry required.</b> In the pocket-based setting, ShEPhERD-2 receives zero receptor coordinates and uses only the ligand interaction profile with ProLIF-interacting pharmacophores marked high priority. It still rivals pocket-trained models whose training sets (PLINDER and CrossDocked2020) overlap 98/120 and 70/120 test PDBs.
+      </aside>
+      <p>
+        In the <strong>ligand-based setting</strong>, ShEPhERD-2 ranks first or second across nearly every metric, leading in PoseBusters validity (<strong>0.603</strong>), conformer validity (<strong>0.831</strong>), and mean Vina score (<strong>−8.59 kcal/mol</strong>), while maintaining high interaction diversity (<strong>0.756</strong> at 0.199 reference Tanimoto). In the <strong>pocket-based setting</strong>, prioritizing ProLIF-identified pharmacophores puts ShEPhERD-2 first in conformer validity (<strong>0.836</strong>), diversity (<strong>0.813</strong>), and interaction diversity (<strong>0.714</strong>), competitive with FLOWR.ROOT in docking affinity despite not directly modeling receptor coordinates.
+      </p>
+    </section>
+
+    <!-- Interactive MolGenBench Table -->
+    <section class="wide-figure" aria-label="Interactive MolGenBench Table 1 results">
+      <div class="figure-card" id="mgb-table-wrap">
+        <p class="tv-fallback">Loading benchmark table…</p>
+      </div>
+    </section>
+
+    <!-- Section 6 -->
+    <section class="col" id="sec-cases">
+      <h2>6. Drug Design Case Studies</h2>
+      <p>
+        Because interaction profiles decouple non-covalent binding hypotheses from specific chemical scaffolds, ShEPhERD-2 applies directly to four exemplary drug design tasks out-of-the-box.
+      </p>
+      <nav class="case-toc" aria-label="Case studies contents">
+        <a class="case-toc-item" href="#sec-case-frag">
+          <span class="case-toc-num">6.1</span>
+          <span class="case-toc-title">Fragment Merging</span>
+          <span class="case-toc-meta">EV-D68 3C protease (8CNX)</span>
+        </a>
+        <a class="case-toc-item" href="#sec-case-multitarget">
+          <span class="case-toc-num">6.2</span>
+          <span class="case-toc-title">Dual-Target &amp; Selectivity</span>
+          <span class="case-toc-meta">Tubulin/PARP1 · BRAF/hPXR</span>
+        </a>
+        <a class="case-toc-item" href="#sec-case-hopping">
+          <span class="case-toc-num">6.3</span>
+          <span class="case-toc-title">Modality Hopping</span>
+          <span class="case-toc-meta">HCMV-Pro (8J3S) · NNMT (7WMC)</span>
+        </a>
+      </nav>
+    </section>
+
+    <section class="col" id="sec-case-frag">
+      <h3>6.1 Bioisosteric Fragment Merging in EV-D68 3C Protease</h3>
+      <p>
+        Fragment screens find weak binders in neighboring pocket subsites. Instead of linking fragment scaffolds directly, <em>bioisosteric fragment merging</em> searches for new scaffolds that unify their interactions. We embed ShEPhERD-2 inside an interaction-aware genetic algorithm over 13 crystallographic fragments bound to EV-D68 3C protease (PDB: 8CNX).
+      </p>
+      <ul>
+        <li><strong>Mutation (single-profile generation).</strong> Sampling from one parent profile explores bioisosteric chemical drift.</li>
+        <li><strong>Crossover (AND composition).</strong> Jointly generating from two parent profiles merges neighboring subsite interactions into one ligand.</li>
+        <li><strong>Two-stage optimization.</strong> Ten generations of Pareto exploration (balancing docking score and ligand efficiency) followed by 20 generations of affinity optimization reach a top-10 mean Vina score of <strong>−8.16 kcal/mol</strong> vs. <strong>−7.45 kcal/mol</strong> for database enumeration (Cohen's <em>d</em> = −4.076), and <strong>−0.48 vs. 0.50 log &mu;M</strong> under Boltz-2 co-folding.</li>
+      </ul>
+    </section>
+
+    <!-- Quantitative Results Figure 7: Fragment Merging Optimization -->
+    <section class="wide-figure" aria-label="Quantitative results for EV-D68 3C protease bioisosteric fragment merging">
+      <div class="figure-card results-card">
+        <img
+          class="results-fig-img"
+          src="assets/img/shepherd2/figures/sec6-frag-merging.webp"
+          alt="Two-stage interaction-aware optimization for EV-D68 3C protease bioisosteric fragment merging: Stage I Pareto exploration of ligand efficiency versus docking score, Stage II exploitation boxplots across 20 generations compared against Wills et al., and top optimization designs with Vina, QED, SA, and clogP values."
+          width="2200" height="806"
+              loading="lazy" decoding="async"
+        >
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 7. Two-stage interaction-aware optimization for bioisosteric fragment merging in EV-D68 3C protease.</strong> Representative optimization trajectory seeded from EV-D68 3C fragment interactions. Stage I (left; 10 generations, population 50) uses an NSGA-II genetic algorithm to advance the Pareto front of ligand efficiency and Vina docking score. Stage II (center; 20 generations, population 50) seeds from the top 50 Stage I designs and optimizes docking score directly, outperforming the 2D pharmacophore database merging baseline (Wills et al.), alongside top optimization designs (right; with Vina, QED, SA Score, and clogP).
+      </p>
+    </section>
+
+    <div class="col">
+      <p>
+        The viewer below demonstrates the merging steps for three crystallographic fragments.
+      </p>
+    </div>
+
+    <!-- Animation 4: Three.js 6-Stage Fragment Merging Viewer (Figure 8) -->
+    <section class="wide-figure" aria-label="6-stage interactive EV-D68 3C protease fragment merging viewer">
+      <div class="figure-card" id="evo-viewer">
+        <div class="tv-stage">
+          <p class="tv-fallback">Loading 8CNX binding site…</p>
+        </div>
+        <span class="tv-hint">drag to rotate · scroll to zoom · arrow keys to step</span>
+        <ul class="evo-legend">
+          <!-- 8, 10, 12 -->
+          <li><span class="sw" style="background:#0E8A8A"></span>Fragment 1</li>
+          <li><span class="sw" style="background:#D98218"></span>Fragment 2</li>
+          <li><span class="sw" style="background:#7C5CBF"></span>Fragment 3</li>
+          <li><span class="sw" style="background:#3F454E"></span>Generated Merge</li>
+          <li><span class="sw sw-grad"></span>Electrostatic potential: − to +</li>
+        </ul>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 8. Bioisosteric fragment merging in EV-D68 3C protease (PDB: 8CNX).</strong> Walk through stages 1 to 6 to visualize two merging steps. Stages 3 and 5 uses AND composition to merge two profiles into one molecule.
+      </p>
+    </section>
+
+    <section class="col" id="sec-case-multitarget">
+      <h3>6.2 Dual-Target &amp; Selective Design (AND / NOT Composition)</h3>
+      <p>
+        Because interaction profiles are independent of chemical scaffold, the same composition and conditioning rules extend directly to polypharmacology and selectivity design.
+      </p>
+
+      <div class="case-grid">
+        <article class="case-card">
+          <span class="case-tag and">AND Composition · Dual Target</span>
+          <h4>Tubulin / PARP1 Dual Inhibitors</h4>
+          <p>
+            Co-targeting tubulin and PARP1 produces synergistic anticancer activity. Composing the bound profiles of tubulin inhibitor 9N5 (PDB: <code>5O7A</code>) and PARP1 inhibitor MC2050 (PDB: <code>6XVW</code>) across 2,000 samples shifts docking scores toward stronger dual affinity than both a literature pharmacophore-screened reference and the 2,000 nearest Enamine REAL (~10B catalog) analogs, while discovering distinct chemotypes.
+          </p>
+          <div class="case-stat-row">
+            <button type="button" class="case-card-jump" data-case-tab="dual">Inspect in 3D ↓</button>
+          </div>
+        </article>
+
+        <article class="case-card">
+          <span class="case-tag not">NOT Composition · Selectivity</span>
+          <h4>Selective BRAF V600E vs. hPXR</h4>
+          <p>
+            Dabrafenib potently inhibits BRAF V600E (<code>4XV2</code>) but activates off-target hPXR (<code>6HJ2</code>). Using NOT composition against differentially favorable off-target atoms shifts samples toward worse hPXR docking while maintaining BRAF potency. Notably, <strong>13 of the top 50</strong> selective samples independently recover the known strategy of replacing dabrafenib's <em>tert</em>-butyl group with a bulky polar ring such as pyrrolidine.
+          </p>
+          <div class="case-stat-row">
+            <button type="button" class="case-card-jump" data-case-tab="selectivity">Inspect in 3D ↓</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Interactive Multi-Target & Selectivity 3D Explorer -->
+    <section class="wide-figure" aria-label="Interactive 3D reference complexes for Dual-Target and Selectivity case studies">
+      <div class="figure-card" id="case-viewer-multitarget">
+        <p class="tv-fallback">Loading dual-target and selectivity structures…</p>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 9. Reference protein–ligand complexes and interaction profiles for dual-target and selective design.</strong> Switch tabs to inspect the crystal structures and extracted profiles for dual-target AND composition (Tubulin <code>5O7A</code> + PARP1 <code>6XVW</code>) and selectivity NOT composition (on-target BRAF V600E <code>4XV2</code> vs. off-target hPXR <code>6HJ2</code>).
+      </p>
+    </section>
+
+    <!-- Quantitative Results Figure 10: Dual-Target & Selectivity -->
+    <section class="wide-figure" aria-label="Quantitative docking distributions for dual-target and selective design">
+      <div class="figure-card results-card">
+        <div class="results-grid-2">
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">a</span>
+              <span class="results-subtitle">Dual-Target Design (Tubulin / PARP1)</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec6-dual-target.webp"
+              alt="Dual-target Tubulin and PARP1 design via AND composition: parent and reference dual inhibitors, PARP1 versus Tubulin Vina docking score scatter plot and marginals for 2,000 samples, and representative generated dual binders."
+              width="1400" height="1198"
+              loading="lazy" decoding="async"
+            >
+          </div>
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">b</span>
+              <span class="results-subtitle">Selective Design (BRAF V600E vs. hPXR)</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec6-selectivity.webp"
+              alt="Selective BRAF V600E versus hPXR design via NOT composition: dabrafenib and reference selective inhibitor, hPXR versus BRAF Vina docking score scatter plot and marginals for 2,000 samples, and representative selective samples."
+              width="1400" height="1210"
+              loading="lazy" decoding="async"
+            >
+          </div>
+        </div>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 10. Multi-target docking distributions and example compounds under AND and NOT profile composition.</strong> <strong>(a)</strong> Dual-target design via AND composition of tubulin and PARP1 parent inhibitor profiles (2,000 samples) compared against Enamine REAL analogs and literature references, shown alongside parent/reference inhibitors and representative generated dual binders (highlighted region). <strong>(b)</strong> Selective design via NOT composition of dabrafenib on-target (BRAF V600E) and off-target (hPXR) profiles (2,000 samples) compared against Enamine dabrafenib analogs and a selective reference analog, with representative selective samples (highlighted region) shown below.
+      </p>
+    </section>
+
+    <section class="col" id="sec-case-hopping">
+      <h3>6.3 Modality Hopping: Macrocyclic Peptides → Small Molecules</h3>
+      <div class="case-meta-row">
+        <span class="case-tag hop">Modality Hopping · Peptidomimicry</span>
+      </div>
+      <p>
+        Macrocyclic peptides can bind flat and hydrophobic protein interfaces tightly but often suffer from poor oral bioavailability and cell permeability. Extracting only the hotspot interface interactions from macrocycles bound to human cytomegalovirus protease (HCMV-Pro, PDB: <code>8J3S</code>: Ser135, Arg165, Val163, Asp227) and nicotinamide <em>N</em>-methyltransferase (NNMT, PDB: <code>7WMC</code>: Thr163, Tyr86, Val143) enables ShEPhERD-2 to generate compact small-molecule mimetics with comparable Vina scores and higher ProLIF interaction similarity than manually designed small-molecule mimics.
+      </p>
+    </section>
+
+    <!-- Interactive Modality Hopping 3D Explorer -->
+    <section class="wide-figure" aria-label="Interactive 3D macrocyclic peptide complexes for Modality Hopping">
+      <div class="figure-card" id="case-viewer-hopping">
+        <p class="tv-fallback">Loading modality hopping structures…</p>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 11. Macrocyclic peptide complexes and hotspot interaction profiles for modality hopping.</strong> Reference co-crystal complexes of macrocyclic peptides bound to HCMV-Pro (PDB: <code>8J3S</code>) and NNMT (PDB: <code>7WMC</code>), each with its subselected interface hotspot highlighted in pink (HCMV-Pro: Ile2&ndash;Trp7; NNMT: Arg4, Gly5, 2IQ6), shown with the hotspot shape and pharmacophore profiles that were used to condition small-molecule generation.
+      </p>
+    </section>
+
+    <!-- Quantitative Results Figure 12: Peptidomimicry -->
+    <section class="wide-figure" aria-label="Quantitative interaction similarity and docking results for macrocyclic peptide mimicry">
+      <div class="figure-card results-card">
+        <div class="results-stack">
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">a</span>
+              <span class="results-subtitle">HCMV-Pro (PDB: 8J3S)</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec6-peptidomimicry-8j3s.webp"
+              alt="HCMV-Pro (PDB: 8J3S) macrocyclic peptide mimicry: 3D overlays and 2D interaction diagrams of generated compounds 3–5 alongside ProLIF interaction similarity versus Vina docking score across 2,000 samples."
+              width="2200" height="627"
+              loading="lazy" decoding="async"
+            >
+          </div>
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">b</span>
+              <span class="results-subtitle">NNMT (PDB: 7WMC)</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec6-peptidomimicry-7wmc.webp"
+              alt="NNMT (PDB: 7WMC) macrocyclic peptide mimicry: 3D overlays and 2D interaction diagrams of generated compounds 6–8 alongside ProLIF interaction similarity versus Vina docking score across 2,000 samples."
+              width="2200" height="622"
+              loading="lazy" decoding="async"
+            >
+          </div>
+        </div>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 12. Small-molecule peptidomimicry of macrocyclic peptide hotspots.</strong> 3D pose overlays (generated mimetics in dark green, parent peptide interface in pink, key binding residues highlighted), 2D ProLIF interaction diagrams for representative designs (compounds <strong>3–5</strong> and <strong>6–8</strong>), and ProLIF interaction similarity versus Vina docking score across 2,000 ShEPhERD-2 samples (colored by log density) compared against literature small-molecule reference mimics (green triangles) for <strong>(a)</strong> human cytomegalovirus protease (HCMV-Pro, PDB: 8J3S) and <strong>(b)</strong> nicotinamide <em>N</em>-methyltransferase (NNMT, PDB: 7WMC).
+      </p>
+    </section>
+
+    <!-- Section 7 -->
+    <section class="col" id="sec-discussion">
+      <h2>7. Discussion &amp; Outlook</h2>
+      <p>
+        ShEPhERD-2 demonstrates that explicit 3D interaction profiles unifying molecular shape, electrostatic potential, and directional pharmacophores provide a practical interface between structural hypotheses and molecular generation. Operating directly on interactions lets one model support hit expansion, pharmacophore prioritization, scaffold elaboration, and multi-target profile composition while rivaling pocket-aware models without receptor coordinates.
+      </p>
+      <p>
+        Important next steps remain. First, our case studies rely on docking, co-folding, and interaction similarity proxies, so synthesis and biochemical assays are needed to confirm biological activity. Second, inferring interaction profiles directly from apo protein binding pockets will extend this framework beyond known ligands. Finally, incorporating synthetic accessibility directly into interaction-guided generation promises faster translation to benchtop synthesis.
+      </p>
+    </section>
+
+    <!-- Section 8 -->
+    <section class="col" id="sec-fast-inference">
+      <h2>8. Fast Inference</h2>
+      <p>
+        The ShEPhERD-2 architecture and sampling schedule already raise peak conditional sampling throughput 11× over the original ShEPhERD. On top of that, a fast mode built on custom Triton kernels in <code>shepherd.fast_inference</code> provides an additional <strong>8× to 9×</strong> increase in peak inference throughput on Ampere and newer CUDA GPUs (RTX 4090, L40S, and H100), for a total speedup of <strong>85×</strong> over ShEPhERD on an H100 (12.9 vs. 0.152 samples/s). Fast mode also substantially lowers peak GPU memory, so much larger batches fit on the same card, and ShEPhERD-2 Max with fast mode generates faster than base ShEPhERD-2 on the same hardware. Users can enable it directly with <code>load_model(fast_inference=True)</code>. Fast mode applies to inference only; training is unchanged, since only the forward pass is optimized.
+      </p>
+    </section>
+
+    <!-- Quantitative Results Figure 13: Fast Inference Benchmarks -->
+    <section class="wide-figure" aria-label="Fast mode throughput, memory, and batch-size scaling benchmarks">
+      <div class="figure-card results-card">
+        <div class="results-stack">
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">a</span>
+              <span class="results-subtitle">Peak Throughput &amp; Peak GPU Memory</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec8-peak-throughput.webp"
+              alt="Peak conditional-generation throughput of base and fast inference for ShEPhERD-2 and ShEPhERD-2 Max across RTX 4090, L40S, and H100 GPUs, with 8.0x to 8.8x speedups, alongside peak GPU memory versus batch size for ShEPhERD, ShEPhERD-2, and ShEPhERD-2 Max."
+              width="2637" height="1198"
+              loading="lazy" decoding="async"
+            >
+          </div>
+          <div class="results-subpanel">
+            <div class="results-subhead">
+              <span class="results-subtag">b</span>
+              <span class="results-subtitle">Batch-Size Scaling on RTX 4090, L40S, and H100</span>
+            </div>
+            <img
+              class="results-fig-img"
+              src="assets/img/shepherd2/figures/sec8-gpu-timings.webp"
+              alt="Conditional-generation throughput versus batch size for ShEPhERD-2 (with ShEPhERD for reference) and ShEPhERD-2 Max under base and fast inference across RTX 4090, L40S, and H100 GPUs."
+              width="2671" height="1143"
+              loading="lazy" decoding="async"
+            >
+          </div>
+        </div>
+      </div>
+      <p class="figure-caption">
+        <strong>Figure 13. Fast-mode acceleration for conditional generation.</strong> Benchmarks evaluate conditional generation on a MOSES test-set reference (index 27, <code>N_x1 = 50</code>, <code>N_x4 = 8</code>) across RTX 4090, L40S, and H100 GPUs; values are medians of three timed runs after warm-up. <strong>(a)</strong> Left: peak throughput at each setting's throughput-maximizing batch size, comparing base inference (hatched) against fast mode (solid) for ShEPhERD-2 and ShEPhERD-2 Max, with the speedup annotated. Right: peak GPU memory on an H100 versus batch size for ShEPhERD, ShEPhERD-2, and ShEPhERD-2 Max under base (dashed, open markers) and fast (solid, filled markers) inference; dotted lines mark the memory of each GPU. <strong>(b)</strong> Throughput across batch sizes for ShEPhERD-2 (left, with ShEPhERD for reference) and ShEPhERD-2 Max (right).
+      </p>
+    </section>
+
+    <section class="col backmatter-sec">
+      <h3 id="sec-cite">Citation</h3>
+      <div class="bib-box">
+        <button type="button" class="copy-bib-btn" id="copy-bib">Copy BibTeX</button>
+        <pre id="bib-code">@article{abeywardane2026shepherd2,
+  title   = {Interaction Profiles as a Universal Language for Generative Molecular Design with ShEPhERD--2},
+  author  = {Abeywardane, Kento A. and Walker, Kenji and Coley, Connor W.},
+  journal = {bioRxiv},
+  year    = {2026},
+  doi     = {10.64898/2026.09.10.750648}
+}</pre>
+      </div>
+
+      <h3>Acknowledgments</h3>
+      <p style="font-size:0.92rem;color:var(--muted);">
+        Supported by the Machine Learning for Pharmaceutical Discovery and Synthesis Consortium (MLPDS), MIT Generative AI Consortium (MGAIC), MIT Schwarzmann College of Computing's Future Research Cohort Fellowship Program, and MIT ORCD compute resources. We thank Ne Dassanayake, Shrey Goel, Ross Irwin, Dr. Jenna C. Fromer, Matthew Cox, and Shitong Luo for helpful discussions and feedback.
+      </p>
+
+      <h3>Selected References</h3>
+      <ol class="ref-list">
+        <li>Adams, K.<sup>*</sup>, Abeywardane, K.<sup>*</sup>, Fromer, J. &amp; Coley, C. W. ShEPhERD: Diffusing shape, electrostatics, and pharmacophores for bioisosteric drug design. <em>ICLR</em> (2025).</li>
+        <li>Somers, N.<sup>*</sup>, Abeywardane, K.<sup>*</sup>, Coley, C. W. &amp; Elkin, M. ShEPhERD-score: Fast, adaptable three-dimensional alignment of molecular features. <em>arXiv</em> (2026).</li>
+        <li>Karras, T., et al. Elucidating the design space of diffusion-based generative models (EDM). <em>NeurIPS</em> (2022).</li>
+        <li>Liao, Y.-L. et al. EquiformerV3: Scaling efficient SE(3)-equivariant graph transformers. (2026).</li>
+        <li>Liu, N. et al. Compositional visual generation with composable diffusion models. <em>ECCV</em> (2022).</li>
+        <li>Cao, Z. et al. MolGenBench: Benchmarking real-world applicability of 3D molecular generative models. (2025).</li>
+        <li>Lithgo, R. M. et al. Crystallographic fragment screen against EV-D68 3C protease (PDB: 8CNX). <em>Nat. Commun.</em> (2024).</li>
+        <li>Zheng, S. et al. Discovery of dual Tubulin/PARP1 inhibitors via pharmacophore screening (PDB: 5O7A, 6XVW). (2021).</li>
+        <li>Schneider, G. et al. Structure-based selectivity redesign of dabrafenib avoiding hPXR (PDB: 4XV2, 6HJ2). (2022).</li>
+      </ol>
+    </section>
+
+  </article>
+</main>
+
+<footer class="site-footer">
+  <span>ShEPhERD-2 · Coley Research Group, MIT</span>
+  <span> <a href="https://doi.org/10.64898/2026.09.10.750648" target="_blank" rel="noopener">Paper</a> · <a href="https://github.com/coleygroup/shepherd2" target="_blank" rel="noopener">GitHub</a></span>
+</footer>
+
+<!-- Page Controller -->
+<script src="assets/js/blog.js"></script>
+
+<!-- Three.js WebGL Viewers (Figures 1, 2, 6, 8, 9 & 11) -->
+<script type="module">
+  import { mount as mountHero } from './assets/js/anim-hero.js';
+
+  const loadGlobal = (src, name) => window[name]
+    ? Promise.resolve(window[name])
+    : new Promise((res, rej) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.onload = () => (window[name] ? res(window[name]) : rej(new Error('missing ' + name)));
+        el.onerror = () => rej(new Error('failed ' + src));
+        document.head.appendChild(el);
+      });
+  const once = (fn) => { let p; return () => (p ||= fn()); };
+  const evoBase = once(() => loadGlobal('assets/data/evo-base.js', 'EVO_BASE'));
+  const evoTraj1 = once(() => loadGlobal('assets/data/evo-traj-1.js', 'EVO_TRAJ_1'));
+  const casesData = once(() => loadGlobal('assets/data/cases-data.js', 'CASES_DATA'));
+
+  const fail = (box, sel, msg) => (err) => {
+    console.error(err);
+    const target = (sel && box.querySelector(sel)) || box;
+    target.innerHTML = `<p class="tv-fallback">${msg}</p>`;
+  };
+
+  /* Figure 1 hero: above the fold, mount immediately. */
+  const heroBox = document.getElementById('anim-hero');
+  if (heroBox && window.TRAJ_PROFILE_5SRY) {
+    try {
+      mountHero(heroBox, window.TRAJ_PROFILE_5SRY, window.REF_5SRY);
+    } catch (err) {
+      fail(heroBox, null, 'WebGL overview failed to initialize.')(err);
+    }
+  }
+
+  /* Below-fold viewers: fetch code + data and mount one at a time during idle
+     time after the hero, or right away if the reader scrolls near one first. */
+  const idle = window.requestIdleCallback
+    ? (cb) => requestIdleCallback(cb, { timeout: 1500 })
+    : (cb) => setTimeout(cb, 200);
+  const queue = [];
+  let pumping = false;
+  const pump = () => {
+    if (pumping) return;
+    const job = queue.find((j) => !j.started);
+    if (!job) return;
+    pumping = true;
+    idle(() => job.run().finally(() => { pumping = false; pump(); }));
+  };
+  const schedule = (id, task) => {
+    const box = document.getElementById(id);
+    if (!box) return;
+    const job = { started: false, done: null };
+    job.run = () => {
+      if (!job.started) { job.started = true; job.done = Promise.resolve().then(() => task(box)); }
+      return job.done;
+    };
+    queue.push(job);
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((es) => {
+        if (es.some((e) => e.isIntersecting)) { io.disconnect(); job.run(); }
+      }, { rootMargin: '800px 0px' });
+      io.observe(box);
+    }
+  };
+
+  schedule('anim-anatomy', async (box) => {
+    try {
+      const [{ mount }, base] = await Promise.all([import('./assets/js/anim-profile.js'), evoBase()]);
+      mount(box, base);
+    } catch (err) { fail(box, null, 'WebGL interaction profile explorer failed to initialize.')(err); }
+  });
+
+  schedule('anim-control', async (box) => {
+    try {
+      const [{ mount }, base] = await Promise.all([import('./assets/js/anim-control.js'), evoBase(), evoTraj1()]);
+      mount(box, base);
+    } catch (err) { fail(box, null, 'WebGL controllable generation lab failed to initialize.')(err); }
+  });
+
+  schedule('evo-viewer', async (box) => {
+    const TRAJ = {
+      t1: () => evoTraj1(),
+      t2: () => loadGlobal('assets/data/evo-traj-2.js', 'EVO_TRAJ_2'),
+    };
+    try {
+      const [{ mount }, base] = await Promise.all([import('./assets/js/viewer-evo.js'), evoBase()]);
+      mount(box, base, { loadTraj: (id) => TRAJ[id]() });
+    } catch (err) { fail(box, '.tv-stage', 'WebGL evolution viewer failed to initialize.')(err); }
+  });
+
+  /* The case-card "Inspect in 3D" buttons may be clicked before the viewer mounts. */
+  let resolveMulti;
+  const multiReady = new Promise((r) => { resolveMulti = r; });
+  const multiBox = document.getElementById('case-viewer-multitarget');
+  document.querySelectorAll('[data-case-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      multiReady.then((api) => api && api.setTab(btn.dataset.caseTab));
+      multiBox && multiBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  });
+  schedule('case-viewer-multitarget', async (box) => {
+    try {
+      const [{ mount }, data] = await Promise.all([import('./assets/js/viewer-cases.js'), casesData()]);
+      resolveMulti(mount(box, data, { tabs: ['dual', 'selectivity'] }));
+    } catch (err) {
+      resolveMulti(null);
+      fail(box, null, 'WebGL case study viewer failed to initialize.')(err);
+    }
+  });
+
+  schedule('case-viewer-hopping', async (box) => {
+    try {
+      const [{ mount }, data] = await Promise.all([import('./assets/js/viewer-cases.js'), casesData()]);
+      mount(box, data, { tabs: ['hopping'] });
+    } catch (err) { fail(box, null, 'WebGL modality hopping viewer failed to initialize.')(err); }
+  });
+
+  pump();
+</script>
+
+</body>
+</html>

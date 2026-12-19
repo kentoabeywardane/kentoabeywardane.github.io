@@ -1,12 +1,18 @@
 # kentoabeywardane.github.io
 
-Personal website — a single static page. No build step, no dependencies.
+Personal website — static pages. No build step, no dependencies.
 
 ```
-index.html              # all content
-assets/css/style.css    # all styling (light + dark via prefers-color-scheme)
-assets/img/*.webp       # project figures
-.nojekyll               # serve files as-is on GitHub Pages
+index.html                 # profile and project list
+shepherd2.html             # ShEPhERD-2 project page (interactive 3D figures)
+shepherd-score-alignment.html  # ShEPhERD-score alignment demo
+assets/css/style.css       # styling for the profile pages (light + dark)
+assets/css/shepherd2.css   # styling for the ShEPhERD-2 page
+assets/js/*.js             # interactive WebGL viewers (three.js)
+assets/data/*.js           # molecular payloads for the viewers
+assets/img/*.webp          # project figures
+assets/img/shepherd2/      # ShEPhERD-2 page figures
+.nojekyll                  # serve files as-is on GitHub Pages
 ```
 
 ## Preview locally
