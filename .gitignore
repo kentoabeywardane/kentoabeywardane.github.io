@@ -1,3 +1,6 @@
 .DS_Store
 *.docx
 assets/NOTES.md
+
+# Source PNGs: the pages serve the .webp copies
+*.png
